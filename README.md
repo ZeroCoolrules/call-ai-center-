@@ -314,6 +314,58 @@ Logs: `sudo journalctl -u call-ai-center -f`.
 > Oracle may reclaim Always Free servers that sit nearly idle for a week.
 > If that happens, create a new one and re-run the script.
 
+## 9. Your own Linux VPS (Bluehost or any host), everything separated
+
+Runs every part in its own Docker container on one plain Linux server
+(Ubuntu, Debian, AlmaLinux, Rocky). Files: `deploy/vps/`.
+
+| Address                 | What runs there                                   | Optional |
+| ----------------------- | ------------------------------------------------- | -------- |
+| `https://app.<domain>`  | Call AI Center dashboard                          | no       |
+| `https://sms.<domain>`  | Your private SMS Gateway server + MariaDB         | yes      |
+| `https://chat.<domain>` | Open WebUI, a ChatGPT-style chat for you          | yes      |
+| (inside only)           | Ollama, the AI model on your server (~8 GB+ RAM)  | yes      |
+
+Caddy gets free HTTPS certificates for each address. Only ports 80/443 are
+open to the internet; the database, AI model and app talk to each other inside
+Docker.
+
+1. **DNS:** in your domain's DNS settings, add an **A record** for `app`, `sms`
+   and `chat` pointing at the server's IP. With two IPs you can use either one.
+2. **Log in** to the server with SSH as root (or a user with sudo).
+3. **Run the installer:**
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/ZeroCoolrules/call-ai-center-/main/deploy/vps/install.sh | sudo bash
+   ```
+
+   It installs Docker and asks: your domain, which IP to use, whether to set up
+   the private SMS gateway and the chat app, where the AI runs (Ollama on the
+   server, or Groq/OpenRouter with an API key), and a dashboard password.
+   Passwords for the database and the gateway's private token are generated
+   for you. At the end it prints the exact settings for the phone and Twilio.
+4. **Phone (private gateway):** in the SMS Gateway app, Settings → Cloud Server:
+   API URL `https://sms.<domain>/api/mobile/v1` and the private token
+   (`sudo grep SMS_PRIVATE_TOKEN /opt/call-ai-center/deploy/vps/.env`). On
+   Home, turn on Cloud server and tap *Offline* to connect. Put the username
+   and password it shows, and the webhook signing key, into
+   `/opt/call-ai-center/deploy/vps/.env.app`, run
+   `cd /opt/call-ai-center/deploy/vps && sudo docker compose up -d`, then press
+   **Connect** in AI Text Assistant → Setup. Switching the phone to your server
+   gives it a new login, so do this before relying on it.
+5. **Chat app:** open `https://chat.<domain>` and create your account right
+   away. The first account becomes the admin.
+
+Settings live in `deploy/vps/.env` (Docker), `.env.app` (Call AI Center) and
+`.env.chat` (chat app). They are never committed to git. Data is in
+`deploy/vps/data/`. Update: run the install command again. Change your
+answers: run it with `RECONFIGURE=1` (`... | sudo RECONFIGURE=1 bash`).
+Logs: `cd /opt/call-ai-center/deploy/vps && sudo docker compose logs -f`.
+
+> In private mode the phone is woken up through sms-gate.app's push service.
+> Only a "you have work" signal goes there; message text and numbers stay on
+> your server.
+
 ## Endpoints
 
 | Method | Path                                  | Purpose                          |

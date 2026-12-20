@@ -29,9 +29,10 @@ export function gatewayConfigured(): boolean {
   return !!(USER && PASSWORD);
 }
 
-export function gatewayMode(): 'cloud' | 'local' | 'none' {
+export function gatewayMode(): 'cloud' | 'private' | 'local' | 'none' {
   if (!gatewayConfigured()) return 'none';
-  return CLOUD_STYLE ? 'cloud' : 'local';
+  if (!CLOUD_STYLE) return 'local';
+  return BASE === CLOUD_URL ? 'cloud' : 'private';
 }
 
 export function signingKeySet(): boolean {

@@ -1,0 +1,107 @@
+# Everything for your own Linux VPS, each part in its own container.
+# Run deploy/vps/install.sh rather than starting this by hand: it writes the
+# .env, .env.app and Caddyfile this file reads.
+#
+# Always on:  app (Call AI Center) and caddy (HTTPS for every subdomain).
+# Optional, chosen with COMPOSE_PROFILES in .env:
+#   sms     your own SMS Gateway server + its MariaDB database
+#   ollama  AI model running on this server (needs about 8 GB+ RAM)
+#   chat    Open WebUI, a ChatGPT-style chat for you, at its own subdomain
+#
+# Only caddy is reachable from the internet (ports 80/443 on BIND_IP).
+# All data is kept in ./data next to this file; back up that folder.
+
+name: call-ai-center
+
+services:
+  app:
+    build: ../..
+    restart: unless-stopped
+    env_file: .env.app
+    environment:
+      DATA_DIR: /data
+      PORT: "3000"
+    volumes:
+      - ./data/app:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "${BIND_IP:-0.0.0.0}:80:80"
+      - "${BIND_IP:-0.0.0.0}:443:443"
+      - "${BIND_IP:-0.0.0.0}:443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+    depends_on:
+      - app
+
+  sms-gateway:
+    profiles: ["sms"]
+    image: ghcr.io/android-sms-gateway/server:latest
+    restart: unless-stopped
+    environment: &sms_env
+      CONFIG_PATH: /app/config.yml
+      HTTP__LISTEN: 0.0.0.0:3000
+      GATEWAY__MODE: private
+      GATEWAY__PRIVATE_TOKEN: ${SMS_PRIVATE_TOKEN:?run install.sh first}
+      DATABASE__HOST: sms-db
+      DATABASE__PORT: "3306"
+      DATABASE__USER: sms
+      DATABASE__PASSWORD: ${SMS_DB_PASSWORD:?run install.sh first}
+      DATABASE__DATABASE: sms
+    volumes:
+      - ./sms-gateway.yml:/app/config.yml:ro
+    depends_on:
+      sms-db:
+        condition: service_healthy
+
+  sms-worker:
+    profiles: ["sms"]
+    image: ghcr.io/android-sms-gateway/server:latest
+    restart: unless-stopped
+    command: ["/app/app", "worker"]
+    environment: *sms_env
+    volumes:
+      - ./sms-gateway.yml:/app/config.yml:ro
+    depends_on:
+      sms-db:
+        condition: service_healthy
+
+  sms-db:
+    profiles: ["sms"]
+    image: mariadb:lts
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${SMS_DB_ROOT_PASSWORD:?run install.sh first}
+      MARIADB_DATABASE: sms
+      MARIADB_USER: sms
+      MARIADB_PASSWORD: ${SMS_DB_PASSWORD:?run install.sh first}
+      MARIADB_AUTO_UPGRADE: "1"
+    volumes:
+      - ./data/sms-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 20s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      # Keep the model in memory so replies start right away.
+      OLLAMA_KEEP_ALIVE: "-1"
+    volumes:
+      - ./data/ollama:/root/.ollama
+
+  chat:
+    profiles: ["chat"]
+    image: ghcr.io/open-webui/open-webui:main
+    restart: unless-stopped
+    env_file: .env.chat
+    volumes:
+      - ./data/chat:/app/backend/data

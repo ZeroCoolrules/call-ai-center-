@@ -1,0 +1,17 @@
+# Settings for your private SMS Gateway server. Passwords and the private
+# token are not here: docker-compose.yml passes them in from .env.
+gateway:
+  mode: private
+  # Wakes the phone when there's a message to send. Only a "you have work"
+  # ping goes through sms-gate.app; message text stays on your server.
+  upstream_url: https://api.sms-gate.app/upstream/v1
+http:
+  listen: 0.0.0.0:3000
+  api:
+    path: /api
+database:
+  timezone: UTC
+tasks:
+  messages_cleanup:
+    interval: 24h
+    max_age: 720h # delete sent/received message records after 30 days
