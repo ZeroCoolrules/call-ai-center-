@@ -1,7 +1,7 @@
 node_modules
 dist
 /data
-.env
-.env.*
-.git
 deploy
+.git
+.env*
+*.log
