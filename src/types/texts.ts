@@ -108,7 +108,7 @@ export interface ThreadSummary {
 
 export interface TextStatus {
   gatewayConfigured: boolean;
-  gatewayMode: 'cloud' | 'local' | 'none';
+  gatewayMode: 'cloud' | 'private' | 'local' | 'none';
   signingKeySet: boolean;
   webhookUrl: string;
   publicUrl: string;
